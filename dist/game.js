@@ -49,6 +49,24 @@ function die(n){
  $('#dice').innerHTML=points[n].map(i=>'<i style="grid-area:'+Math.ceil(i/3)+'/'+((i-1)%3+1)+'"></i>').join('');
  $('#dice').setAttribute('aria-label',n+' 点')
 }
+// Keep the same die on the board until the acting team's result has been read.
+function showThrow(s){
+ clearTimeout(timer);text('#announce','');
+ const box=$('#throw');
+ box.classList.remove('above');
+ box.style.setProperty('--team',M.paint[s][2]);
+ text('#throwTeam',team(s));text('#throwResult','掷骰中');
+ box.insertBefore($('#dice'),$('#throwResult'));box.hidden=false
+}
+function hideThrow(){
+ $('#throw').hidden=true;
+ $('#roll').insertBefore($('#dice'),$('#label'));
+ $('#roll').classList.remove('pending')
+}
+function recentRolls(){
+ return [1,2,3].map(k=>(state.human+k)%4).filter(s=>state.was[s])
+  .map(s=>A.teams[s]+' '+state.was[s]+'点').join('　')
+}
 function position(el,pt){
  el.style.left=pt[0]*100/M.size+'%';el.style.top=pt[1]*100/M.size+'%'
 }
@@ -79,10 +97,10 @@ function drawPieces(){
   })
  }
 }
-function score(){
+function score(acting=state.turn){
  text('#rule',takeoff());
  $('#players').innerHTML=state.planes.map((row,s)=>{
-  const count=A.done(row),me=s===state.human,active=s===state.turn;
+  const count=A.done(row),me=s===state.human,active=s===acting;
   return '<div class="pilot'+(active?' active':'')+'" style="--plane:'+M.paint[s][2]+'">'+M.plane(s)+
    '<strong>'+ (me?'你':team(s))+'</strong><small>'+(me?team(s):'人机')+'</small>'+
    '<span class="progress">'+[0,1,2,3].map(i=>'<i class="'+(i<count?'arrived':'')+'"></i>').join('')+'</span>'+
@@ -95,11 +113,18 @@ function status(title,msg,label,enabled=false){
 }
 function waiting(){
  phase='idle';score();drawPieces();
+ $('#roll').classList.toggle('pending',!manual());
  if(manual()){
   const next=state.streak?'掷到 6，再掷一次':!state.rolls?'轮到你了':'轮到你掷骰';
-  const tip=state.planes[state.turn].every(p=>p===-1||p===56)?'起飞点数：'+need():'先让 4 架飞机抵达终点';
-  status(next,tip,'掷骰子',true)
- }else status(who(state.turn)+(state.streak?' 再掷一次':' 准备掷骰'),logs[0]?.msg||'自动托管已开启','掷骰中')
+  const grounded=state.planes[state.turn].every(p=>p===-1||p===56);
+  const tip=grounded?'起飞点数：'+need():'先让 4 架飞机抵达终点';
+  const recap=state.streak?'':recentRolls();
+  die(state.was[state.human]||6);
+  status(next,recap||tip,'掷骰子',true);
+  if(recap&&grounded){
+   const hint=document.createElement('span');hint.className='launchTip';hint.textContent=tip;$('#status').append(hint)
+  }
+ }else status(who(state.turn)+(state.streak?' 再掷一次':' 准备掷骰'),state.streak?'上次掷出 6 点':takeoff(),team(state.turn)+'回合')
 }
 function showPick(){
  phase='pick';score();drawPieces();die(state.dice);
@@ -111,14 +136,14 @@ function availableKinds(){
 // A new match invalidates all pending callbacks. Menus and background tabs
 // suspend the same clock, including in the middle of a jump.
 const stopped=Symbol('stopped');
-async function wait(ms,v,frame){
+async function wait(ms,v,frame,rate){
  let elapsed=0;
  await new Promise(resolve=>{
   let last=performance.now();
   const tick=now=>{
    if(v!==version){resolve();return}
    if(!modal&&!document.hidden){
-    elapsed+=Math.min(80,Math.max(0,now-last))*speed;
+    elapsed+=Math.min(80,Math.max(0,now-last))*(rate??speed);
     if(frame)frame(Math.min(1,elapsed/ms))
    }
    last=now;
@@ -139,24 +164,43 @@ async function next(v){
 }
 async function roll(v){
  if(v!==version||phase!=='idle'||modal)return;
- phase='rolling';const s=state.turn;
- status(who(s)+'正在掷骰',takeoff(),'掷骰中');
+ phase='rolling';const s=state.turn,bot=s!==state.human;
+ if(bot)showThrow(s);else $('#roll').classList.remove('pending');
+ status(who(s)+'正在掷骰',takeoff(),bot?team(s)+'回合':'掷骰中');
  $('#dice').classList.add('rolling');let prev=-1;
- await wait(reduced?100:450,v,t=>{
-  const i=Math.floor(t*6);if(prev!==i){prev=i;die(i%6+1);click(470+40*i,.045)}
- });
+ await wait(reduced?100:bot?620:450,v,t=>{
+  const i=reduced?0:Math.floor(t*6);if(prev!==i){prev=i;die(i%6+1);click(470+40*i,.045)}
+ },bot?Math.sqrt(speed):undefined);
  $('#dice').classList.remove('rolling');
  const n=Math.floor(Math.random()*6)+1,result=A.roll(state,n);
  die(n);store();click(720);phase='result';
- if(result==='pick'){
-  status(who(s)+'掷出 '+n+' 点',n===6?'走完后可再掷一次':'准备移动',n+' 点');
-  await wait(310,v);await decide(v);return
+ score(s);
+ const choice=bot&&result==='pick'?A.ai(state):null;
+ if(bot){
+  const action=result==='triple'?'三连六':result==='pass'?'未起飞':state.planes[s][choice]<0?'起飞':'移动';
+  $('#throwResult').innerHTML='<b>'+n+' 点</b> · '+action;
+  if(choice!==null){
+   const row=state.planes[s],p=row[choice];
+   // Leave the horizontal home lanes visible when the selected plane is there.
+   if(p>50&&s%2===1)$('#throw').classList.add('above');
+   actors[s][p<0?choice:row.indexOf(p)].classList.add('chosen')
+  }
  }
- const msg=result==='triple'?'连续三次 6 点，停飞':who(s)+'掷出 '+n+' 点，未能起飞';
- remember(msg);store();drawPieces();score();
- status(result==='triple'?'连续三次 6 点':who(s)+'掷出 '+n+' 点',result==='triple'?'上一架未完成的飞机返回机场':'未能起飞 · '+takeoff(),n+' 点');
- if(result==='triple')announce('连续三次 6 点');
- await wait(640,v);await next(v)
+ if(result==='pick'){
+  const move=bot?(choice+1)+' 号机'+(state.planes[s][choice]<0?'准备起飞':'准备移动'):'准备移动';
+  status(who(s)+'掷出 '+n+' 点',n===6?'走完后可再掷一次':move,bot?team(s)+'回合':n+' 点');
+  if(bot){
+   await wait(1340,v,null,Math.sqrt(speed));hideThrow();await walk(choice,v)
+  }else{await wait(310,v);await decide(v)}
+  return
+ }
+ const msg=who(s)+(result==='triple'?'连续三次 6 点，停飞':'掷出 '+n+' 点，未能起飞');
+ remember(msg);store();drawPieces();
+ status(who(s)+'掷出 '+n+' 点',result==='triple'?'三连六，结束回合':'未能起飞 · '+takeoff(),bot?team(s)+'回合':n+' 点');
+ if(!bot&&result==='triple')announce('连续三次 6 点');
+ if(bot){await wait(1340,v,null,Math.sqrt(speed));hideThrow()}
+ else await wait(640,v);
+ await next(v)
 }
 async function decide(v){
  if(manual()&&availableKinds().length>1){showPick();return}
@@ -168,7 +212,7 @@ async function walk(i,v){
  if(v!==version)return;
  phase='moving';drawPieces();
  const m=A.plan(state,i),s=m.side,el=actors[s][i];
- status(who(s)+'掷出 '+m.die+' 点',m.start<0?'离开机场，前往起飞点':(i+1)+' 号机正在移动','移动中');
+ status(who(s)+'掷出 '+m.die+' 点',m.start<0?'离开机场，前往起飞点':(i+1)+' 号机正在移动',s===state.human?'移动中':m.die+' 点');
  let current=M.point(s,i,m.start);
  const rest=state.planes[s].findIndex((p,j)=>p===m.start&&i!==j);
  if(m.start>=0&&rest>=0){
@@ -176,7 +220,7 @@ async function walk(i,v){
   const count=state.planes[s].filter(p=>p===m.start).length-1;
   other.querySelector('sup').hidden=count<2;other.querySelector('sup').textContent=count
  }
- el.hidden=false;el.querySelector('sup').hidden=true;el.className='piece flying';
+ el.hidden=false;el.querySelector('sup').hidden=true;el.className='piece flying'+(s===state.human?'':' chosen');
  for(const [k,leg] of m.path.entries()){
   const dst=M.point(s,i,leg.to),long=['launch','jump','fly'].includes(leg.kind);
   el.style.setProperty('--angle',(Math.atan2(dst[1]-current[1],dst[0]-current[0])*180/Math.PI+90)+'deg');
@@ -201,7 +245,7 @@ async function walk(i,v){
  el.style.scale='';A.move(state,i);
  const summary=m.to===56?'抵达终点':m.start<0?'起飞':m.path.some(x=>x.kind==='fly')?'穿越航线':m.path.some(x=>x.kind==='jump')?'同色跳跃':m.path.some(x=>x.kind==='back')?'终点折返':'前进 '+m.die+' 格';
  const msg=who(s)+'掷出 '+m.die+' 点，'+(i+1)+' 号机'+summary+(m.hits.length?'，撞回 '+m.hits.length+' 架':'');
- remember(msg);store();drawPieces();score();
+ remember(msg);store();drawPieces();score(s);
  if(m.to===56){announce(team(s)+'抵达终点！');click(1250,.24,.1)}
  status(team(s)+' · '+summary,msg,m.die+' 点');
  await wait(m.to===56?750:300,v);await next(v)
@@ -218,6 +262,7 @@ function open(kind,title,body,options){
 function close(){modal='';$('#shade').hidden=true;$('main').inert=false}
 function reset(s,min){
  version++;close();clearTimeout(timer);text('#announce','');auto=false;state=A.fresh(s,min);logs=[];
+ hideThrow();
  for(const el of actors.flat())el.style.scale='';
  $('#dice').classList.remove('rolling');die(6);syncTools();store();run(next(version))
 }

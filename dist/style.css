@@ -19,11 +19,20 @@ main{position:relative;min-height:100vh;min-height:100dvh;display:flex;align-ite
 .piece:enabled{pointer-events:auto;z-index:6;cursor:pointer}
 .piece:enabled:before{content:"";position:absolute;inset:-5%;border-radius:50%;background:#ffe050;box-shadow:0 0 0 .32cqw #422808,0 0 0 .64cqw #ffef66}
 .piece.flying{z-index:12;will-change:left,top,scale}
+.piece.chosen{z-index:11;box-shadow:0 0 0 .43cqw white,0 0 0 .88cqw #052843}
 .piece.finished{width:3.75%}
 .piece sup{position:absolute;right:-10%;top:-11%;background:var(--navy);border:.22cqw solid white;border-radius:50%;font-size:2.35cqw;line-height:1.36;width:1.5em;color:white;box-shadow:0 .2em .3em #00336135}
 .mark{position:absolute;transform:translate(-50%,-50%);width:4.7%;aspect-ratio:1;display:grid;place-items:center;border:.32cqw solid white;border-radius:50%;color:white;background:#102e52;font-size:2.85cqw;font-weight:1000;z-index:3;box-shadow:0 0 0 .21cqw white}
 #announce{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-weight:1000;font-size:3.8cqw;background:#072e53f2;color:#fff1a6;padding:.4em 1em;border:2px solid #f2c452;box-shadow:0 .21em .65em #03284566;border-radius:1.6em;z-index:20;pointer-events:none;white-space:nowrap}
 #announce:empty{display:none}
+#throw{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:.68em;padding:.62em 1em;background:#062947f7;border:2px solid var(--team);color:#fff;box-shadow:0 .22em .8em #001b4266;border-radius:2em;z-index:21;pointer-events:none;white-space:nowrap;font-size:clamp(14px,4cqw,26px);font-weight:800}
+#throwTeam{color:var(--team)}
+#throw #dice{transform:none;font-size:min(1em,2.8dvh)}
+#throw.above{top:34%}
+#throwResult{min-width:5.7em;text-align:center}
+#throwResult b{color:#ffe083;font-size:1.18em}
+#roll.pending #dice{display:none}
+.launchTip{display:none}
 aside{position:relative;border-radius:2em;border:2px solid #c1ebffab;overflow:hidden;width:var(--panel);height:var(--board);background:#123857;box-shadow:0 .55em #052b49,0 1.3em 3em #00244988;display:grid;grid-template-rows:15% 43% 1fr 10%;font-size:min(2.13dvh,1.52vw,22px);font-weight:700}
 header{position:relative;background:#154466;border-bottom:1px solid #bce6ff29}
 .brand{position:absolute;left:6%;top:50%;transform:translateY(-50%)}
@@ -61,6 +70,8 @@ nav button svg{width:1.08em;height:1.08em}
 #dice{display:grid;width:1.93em;aspect-ratio:1;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:.085em;padding:.24em;background:linear-gradient(135deg,white,#fffaf1);border-radius:.42em;box-shadow:0 .12em #d1b99a,0 .17em .3em #52320d66;transform:rotate(-8deg);forced-color-adjust:none}
 #dice i{border-radius:50%;background:#183f61;box-shadow:inset 0 1px 2px #00204888}#dice.red i{background:#e64135}
 #dice.rolling{animation:tumble .22s linear infinite}
+#throw #dice.rolling{animation:shake .21s ease-in-out infinite alternate}
+@keyframes shake{from{transform:rotate(-14deg)}to{transform:rotate(14deg) translateY(-8%)}}
 @keyframes tumble{0%{transform:rotate(0)}50%{transform:translateY(-16%) rotate(180deg) scale(.84)}100%{transform:rotate(360deg)}}
 footer{display:flex;align-items:stretch;border-top:1px solid #bfe8ff21;background:#04244370;padding:0 .35em}
 footer button{font-size:.83em;flex:1;color:#ceeaff;white-space:nowrap}
@@ -92,6 +103,7 @@ h2{margin:0;font-size:1.48em;color:#ffdf72}#body{overflow:auto;overscroll-behavi
  .pilot>svg{width:1.44em;height:1.44em}.pilot strong{font-size:.95em}.pilot b{font-size:.92em}
  .pilot.active{background:#155882}
  .board{grid-row:3}
+ .launchTip{display:block}
  .action{grid-row:4;position:relative;margin:1.32em 0 0;padding:.88em;display:flex;min-height:6.7em;gap:.32em;border-radius:1em 1em 0 0;background:linear-gradient(110deg,#0a4068,#062848);border:1px solid #a8dcff66;border-bottom:0}
  .info{justify-content:space-between;gap:.25em;width:55%}.info strong{font-size:1.08em}
  #history{flex:none}

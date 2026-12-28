@@ -28,11 +28,20 @@ main{position:relative;min-height:100vh;min-height:100dvh;display:flex;align-ite
 .piece:enabled{pointer-events:auto;z-index:6;cursor:pointer}
 .piece:enabled:before{content:"";position:absolute;inset:-5%;border-radius:50%;background:#ffe050;box-shadow:0 0 0 .32cqw #422808,0 0 0 .64cqw #ffef66}
 .piece.flying{z-index:12;will-change:left,top,scale}
+.piece.chosen{z-index:11;box-shadow:0 0 0 .43cqw white,0 0 0 .88cqw #052843}
 .piece.finished{width:3.75%}
 .piece sup{position:absolute;right:-10%;top:-11%;background:var(--navy);border:.22cqw solid white;border-radius:50%;font-size:2.35cqw;line-height:1.36;width:1.5em;color:white;box-shadow:0 .2em .3em #00336135}
 .mark{position:absolute;transform:translate(-50%,-50%);width:4.7%;aspect-ratio:1;display:grid;place-items:center;border:.32cqw solid white;border-radius:50%;color:white;background:#102e52;font-size:2.85cqw;font-weight:1000;z-index:3;box-shadow:0 0 0 .21cqw white}
 #announce{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-weight:1000;font-size:3.8cqw;background:#072e53f2;color:#fff1a6;padding:.4em 1em;border:2px solid #f2c452;box-shadow:0 .21em .65em #03284566;border-radius:1.6em;z-index:20;pointer-events:none;white-space:nowrap}
 #announce:empty{display:none}
+#throw{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:.68em;padding:.62em 1em;background:#062947f7;border:2px solid var(--team);color:#fff;box-shadow:0 .22em .8em #001b4266;border-radius:2em;z-index:21;pointer-events:none;white-space:nowrap;font-size:clamp(14px,4cqw,26px);font-weight:800}
+#throwTeam{color:var(--team)}
+#throw #dice{transform:none;font-size:min(1em,2.8dvh)}
+#throw.above{top:34%}
+#throwResult{min-width:5.7em;text-align:center}
+#throwResult b{color:#ffe083;font-size:1.18em}
+#roll.pending #dice{display:none}
+.launchTip{display:none}
 aside{position:relative;border-radius:2em;border:2px solid #c1ebffab;overflow:hidden;width:var(--panel);height:var(--board);background:#123857;box-shadow:0 .55em #052b49,0 1.3em 3em #00244988;display:grid;grid-template-rows:15% 43% 1fr 10%;font-size:min(2.13dvh,1.52vw,22px);font-weight:700}
 header{position:relative;background:#154466;border-bottom:1px solid #bce6ff29}
 .brand{position:absolute;left:6%;top:50%;transform:translateY(-50%)}
@@ -70,6 +79,8 @@ nav button svg{width:1.08em;height:1.08em}
 #dice{display:grid;width:1.93em;aspect-ratio:1;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:.085em;padding:.24em;background:linear-gradient(135deg,white,#fffaf1);border-radius:.42em;box-shadow:0 .12em #d1b99a,0 .17em .3em #52320d66;transform:rotate(-8deg);forced-color-adjust:none}
 #dice i{border-radius:50%;background:#183f61;box-shadow:inset 0 1px 2px #00204888}#dice.red i{background:#e64135}
 #dice.rolling{animation:tumble .22s linear infinite}
+#throw #dice.rolling{animation:shake .21s ease-in-out infinite alternate}
+@keyframes shake{from{transform:rotate(-14deg)}to{transform:rotate(14deg) translateY(-8%)}}
 @keyframes tumble{0%{transform:rotate(0)}50%{transform:translateY(-16%) rotate(180deg) scale(.84)}100%{transform:rotate(360deg)}}
 footer{display:flex;align-items:stretch;border-top:1px solid #bfe8ff21;background:#04244370;padding:0 .35em}
 footer button{font-size:.83em;flex:1;color:#ceeaff;white-space:nowrap}
@@ -101,6 +112,7 @@ h2{margin:0;font-size:1.48em;color:#ffdf72}#body{overflow:auto;overscroll-behavi
  .pilot>svg{width:1.44em;height:1.44em}.pilot strong{font-size:.95em}.pilot b{font-size:.92em}
  .pilot.active{background:#155882}
  .board{grid-row:3}
+ .launchTip{display:block}
  .action{grid-row:4;position:relative;margin:1.32em 0 0;padding:.88em;display:flex;min-height:6.7em;gap:.32em;border-radius:1em 1em 0 0;background:linear-gradient(110deg,#0a4068,#062848);border:1px solid #a8dcff66;border-bottom:0}
  .info{justify-content:space-between;gap:.25em;width:55%}.info strong{font-size:1.08em}
  #history{flex:none}
@@ -139,6 +151,7 @@ h2{margin:0;font-size:1.48em;color:#ffdf72}#body{overflow:auto;overscroll-behavi
   <svg id="map" viewBox="0 0 884 884" aria-hidden="true"></svg>
   <div id="marks"></div><div id="pieces"></div>
   <div id="announce" role="status"></div>
+  <div id="throw" hidden aria-hidden="true"><strong id="throwTeam"></strong><span id="throwResult"></span></div>
  </div>
  <aside>
   <header>
@@ -403,6 +416,24 @@ function die(n){
  $('#dice').innerHTML=points[n].map(i=>'<i style="grid-area:'+Math.ceil(i/3)+'/'+((i-1)%3+1)+'"></i>').join('');
  $('#dice').setAttribute('aria-label',n+' 点')
 }
+// Keep the same die on the board until the acting team's result has been read.
+function showThrow(s){
+ clearTimeout(timer);text('#announce','');
+ const box=$('#throw');
+ box.classList.remove('above');
+ box.style.setProperty('--team',M.paint[s][2]);
+ text('#throwTeam',team(s));text('#throwResult','掷骰中');
+ box.insertBefore($('#dice'),$('#throwResult'));box.hidden=false
+}
+function hideThrow(){
+ $('#throw').hidden=true;
+ $('#roll').insertBefore($('#dice'),$('#label'));
+ $('#roll').classList.remove('pending')
+}
+function recentRolls(){
+ return [1,2,3].map(k=>(state.human+k)%4).filter(s=>state.was[s])
+  .map(s=>A.teams[s]+' '+state.was[s]+'点').join('　')
+}
 function position(el,pt){
  el.style.left=pt[0]*100/M.size+'%';el.style.top=pt[1]*100/M.size+'%'
 }
@@ -433,10 +464,10 @@ function drawPieces(){
   })
  }
 }
-function score(){
+function score(acting=state.turn){
  text('#rule',takeoff());
  $('#players').innerHTML=state.planes.map((row,s)=>{
-  const count=A.done(row),me=s===state.human,active=s===state.turn;
+  const count=A.done(row),me=s===state.human,active=s===acting;
   return '<div class="pilot'+(active?' active':'')+'" style="--plane:'+M.paint[s][2]+'">'+M.plane(s)+
    '<strong>'+ (me?'你':team(s))+'</strong><small>'+(me?team(s):'人机')+'</small>'+
    '<span class="progress">'+[0,1,2,3].map(i=>'<i class="'+(i<count?'arrived':'')+'"></i>').join('')+'</span>'+
@@ -449,11 +480,18 @@ function status(title,msg,label,enabled=false){
 }
 function waiting(){
  phase='idle';score();drawPieces();
+ $('#roll').classList.toggle('pending',!manual());
  if(manual()){
   const next=state.streak?'掷到 6，再掷一次':!state.rolls?'轮到你了':'轮到你掷骰';
-  const tip=state.planes[state.turn].every(p=>p===-1||p===56)?'起飞点数：'+need():'先让 4 架飞机抵达终点';
-  status(next,tip,'掷骰子',true)
- }else status(who(state.turn)+(state.streak?' 再掷一次':' 准备掷骰'),logs[0]?.msg||'自动托管已开启','掷骰中')
+  const grounded=state.planes[state.turn].every(p=>p===-1||p===56);
+  const tip=grounded?'起飞点数：'+need():'先让 4 架飞机抵达终点';
+  const recap=state.streak?'':recentRolls();
+  die(state.was[state.human]||6);
+  status(next,recap||tip,'掷骰子',true);
+  if(recap&&grounded){
+   const hint=document.createElement('span');hint.className='launchTip';hint.textContent=tip;$('#status').append(hint)
+  }
+ }else status(who(state.turn)+(state.streak?' 再掷一次':' 准备掷骰'),state.streak?'上次掷出 6 点':takeoff(),team(state.turn)+'回合')
 }
 function showPick(){
  phase='pick';score();drawPieces();die(state.dice);
@@ -465,14 +503,14 @@ function availableKinds(){
 // A new match invalidates all pending callbacks. Menus and background tabs
 // suspend the same clock, including in the middle of a jump.
 const stopped=Symbol('stopped');
-async function wait(ms,v,frame){
+async function wait(ms,v,frame,rate){
  let elapsed=0;
  await new Promise(resolve=>{
   let last=performance.now();
   const tick=now=>{
    if(v!==version){resolve();return}
    if(!modal&&!document.hidden){
-    elapsed+=Math.min(80,Math.max(0,now-last))*speed;
+    elapsed+=Math.min(80,Math.max(0,now-last))*(rate??speed);
     if(frame)frame(Math.min(1,elapsed/ms))
    }
    last=now;
@@ -493,24 +531,43 @@ async function next(v){
 }
 async function roll(v){
  if(v!==version||phase!=='idle'||modal)return;
- phase='rolling';const s=state.turn;
- status(who(s)+'正在掷骰',takeoff(),'掷骰中');
+ phase='rolling';const s=state.turn,bot=s!==state.human;
+ if(bot)showThrow(s);else $('#roll').classList.remove('pending');
+ status(who(s)+'正在掷骰',takeoff(),bot?team(s)+'回合':'掷骰中');
  $('#dice').classList.add('rolling');let prev=-1;
- await wait(reduced?100:450,v,t=>{
-  const i=Math.floor(t*6);if(prev!==i){prev=i;die(i%6+1);click(470+40*i,.045)}
- });
+ await wait(reduced?100:bot?620:450,v,t=>{
+  const i=reduced?0:Math.floor(t*6);if(prev!==i){prev=i;die(i%6+1);click(470+40*i,.045)}
+ },bot?Math.sqrt(speed):undefined);
  $('#dice').classList.remove('rolling');
  const n=Math.floor(Math.random()*6)+1,result=A.roll(state,n);
  die(n);store();click(720);phase='result';
- if(result==='pick'){
-  status(who(s)+'掷出 '+n+' 点',n===6?'走完后可再掷一次':'准备移动',n+' 点');
-  await wait(310,v);await decide(v);return
+ score(s);
+ const choice=bot&&result==='pick'?A.ai(state):null;
+ if(bot){
+  const action=result==='triple'?'三连六':result==='pass'?'未起飞':state.planes[s][choice]<0?'起飞':'移动';
+  $('#throwResult').innerHTML='<b>'+n+' 点</b> · '+action;
+  if(choice!==null){
+   const row=state.planes[s],p=row[choice];
+   // Leave the horizontal home lanes visible when the selected plane is there.
+   if(p>50&&s%2===1)$('#throw').classList.add('above');
+   actors[s][p<0?choice:row.indexOf(p)].classList.add('chosen')
+  }
  }
- const msg=result==='triple'?'连续三次 6 点，停飞':who(s)+'掷出 '+n+' 点，未能起飞';
- remember(msg);store();drawPieces();score();
- status(result==='triple'?'连续三次 6 点':who(s)+'掷出 '+n+' 点',result==='triple'?'上一架未完成的飞机返回机场':'未能起飞 · '+takeoff(),n+' 点');
- if(result==='triple')announce('连续三次 6 点');
- await wait(640,v);await next(v)
+ if(result==='pick'){
+  const move=bot?(choice+1)+' 号机'+(state.planes[s][choice]<0?'准备起飞':'准备移动'):'准备移动';
+  status(who(s)+'掷出 '+n+' 点',n===6?'走完后可再掷一次':move,bot?team(s)+'回合':n+' 点');
+  if(bot){
+   await wait(1340,v,null,Math.sqrt(speed));hideThrow();await walk(choice,v)
+  }else{await wait(310,v);await decide(v)}
+  return
+ }
+ const msg=who(s)+(result==='triple'?'连续三次 6 点，停飞':'掷出 '+n+' 点，未能起飞');
+ remember(msg);store();drawPieces();
+ status(who(s)+'掷出 '+n+' 点',result==='triple'?'三连六，结束回合':'未能起飞 · '+takeoff(),bot?team(s)+'回合':n+' 点');
+ if(!bot&&result==='triple')announce('连续三次 6 点');
+ if(bot){await wait(1340,v,null,Math.sqrt(speed));hideThrow()}
+ else await wait(640,v);
+ await next(v)
 }
 async function decide(v){
  if(manual()&&availableKinds().length>1){showPick();return}
@@ -522,7 +579,7 @@ async function walk(i,v){
  if(v!==version)return;
  phase='moving';drawPieces();
  const m=A.plan(state,i),s=m.side,el=actors[s][i];
- status(who(s)+'掷出 '+m.die+' 点',m.start<0?'离开机场，前往起飞点':(i+1)+' 号机正在移动','移动中');
+ status(who(s)+'掷出 '+m.die+' 点',m.start<0?'离开机场，前往起飞点':(i+1)+' 号机正在移动',s===state.human?'移动中':m.die+' 点');
  let current=M.point(s,i,m.start);
  const rest=state.planes[s].findIndex((p,j)=>p===m.start&&i!==j);
  if(m.start>=0&&rest>=0){
@@ -530,7 +587,7 @@ async function walk(i,v){
   const count=state.planes[s].filter(p=>p===m.start).length-1;
   other.querySelector('sup').hidden=count<2;other.querySelector('sup').textContent=count
  }
- el.hidden=false;el.querySelector('sup').hidden=true;el.className='piece flying';
+ el.hidden=false;el.querySelector('sup').hidden=true;el.className='piece flying'+(s===state.human?'':' chosen');
  for(const [k,leg] of m.path.entries()){
   const dst=M.point(s,i,leg.to),long=['launch','jump','fly'].includes(leg.kind);
   el.style.setProperty('--angle',(Math.atan2(dst[1]-current[1],dst[0]-current[0])*180/Math.PI+90)+'deg');
@@ -555,7 +612,7 @@ async function walk(i,v){
  el.style.scale='';A.move(state,i);
  const summary=m.to===56?'抵达终点':m.start<0?'起飞':m.path.some(x=>x.kind==='fly')?'穿越航线':m.path.some(x=>x.kind==='jump')?'同色跳跃':m.path.some(x=>x.kind==='back')?'终点折返':'前进 '+m.die+' 格';
  const msg=who(s)+'掷出 '+m.die+' 点，'+(i+1)+' 号机'+summary+(m.hits.length?'，撞回 '+m.hits.length+' 架':'');
- remember(msg);store();drawPieces();score();
+ remember(msg);store();drawPieces();score(s);
  if(m.to===56){announce(team(s)+'抵达终点！');click(1250,.24,.1)}
  status(team(s)+' · '+summary,msg,m.die+' 点');
  await wait(m.to===56?750:300,v);await next(v)
@@ -572,6 +629,7 @@ function open(kind,title,body,options){
 function close(){modal='';$('#shade').hidden=true;$('main').inert=false}
 function reset(s,min){
  version++;close();clearTimeout(timer);text('#announce','');auto=false;state=A.fresh(s,min);logs=[];
+ hideThrow();
  for(const el of actors.flat())el.style.scale='';
  $('#dice').classList.remove('rolling');die(6);syncTools();store();run(next(version))
 }
